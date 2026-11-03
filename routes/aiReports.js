@@ -13,7 +13,21 @@ const {
     updateAIReportSchema
 } = require('../validations/aiReportValidation');
 
+// حماية جميع المسارات بتسجيل الدخول
 router.use(authenticate);
+
+// ==========================================
+// استشارة المجلس الطبي الذكي (Medical Board)
+// ==========================================
+router.post(
+    '/consult/:recordId',
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
+    controller.consultBoard
+);
+
+// ==========================================
+// العمليات الأساسية السابقة (CRUD Operations)
+// ==========================================
 
 // READ
 router.get(

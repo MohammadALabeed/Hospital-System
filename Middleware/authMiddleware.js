@@ -1,3 +1,5 @@
+//المسؤول عن التأكد أن المستخدم الذي يطلب البيانات مسجل دخول فعلاً وليس أي شخص عشوائي
+
 const jwt = require('jsonwebtoken');
 
 const authenticate = (req, res, next) => {
@@ -12,7 +14,7 @@ const authenticate = (req, res, next) => {
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      
+      //حفظ بيانات المستخدم 
         req.user = {
         userId: decoded.userId,
         roleId: decoded.roleId};

@@ -35,7 +35,7 @@ const login = async (req, res) => {
             });
         }
 
-        // 🔥 TEMP FIX (بدون bcrypt للتجربة)
+        //  TEMP FIX (بدون bcrypt للتجربة)
         const validPassword = Password === user.PasswordHash;
 
         if (!validPassword) {
@@ -56,10 +56,10 @@ const login = async (req, res) => {
         res.cookie('token', token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: 24 * 60 * 60 * 1000
+            sameSite: 'lax',//حماية اضافية 
+            maxAge: 24 * 60 * 60 * 1000//24ساعة الصلاحية 
         });
-
+        // ارسال نجاح العملية 
         return res.status(200).json({
             message: 'Login successful',
             user: {

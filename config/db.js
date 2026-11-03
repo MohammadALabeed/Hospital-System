@@ -6,16 +6,16 @@ const config = {
   server: process.env.DB_SERVER,
   database: process.env.DB_NAME,
   options: {
-    encrypt: false, // 🌟 تم تعديلها إلى false لأن نسخة 2008 لا تدعم التشفير الحديث
+    encrypt: false, 
     trustServerCertificate: true,
-    // 🌟 السطور السحرية للتوافق بين Node v24 الحديث وسيرفر 2008 القديم:
+    
     cryptoCredentialsDetails: {
       minVersion: "TLSv1",
     },
-    tdsVersion: "7_2", // إجبار حزمة mssql على التحدث بلغة SQL Server 2008
+    tdsVersion: "7_2", 
   },
 };
-
+// تخزين الاتصال في متغير pool لاستخدامه لاحقًا
 let pool;
 
 const connectDB = async () => {

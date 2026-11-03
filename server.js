@@ -2,8 +2,8 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
-const cookieParser = require('cookie-parser');
-const helmet = require('helmet');
+const cookieParser = require('cookie-parser');//يقرا الكوكيز من طلبات المتصفح
+const helmet = require('helmet');// تم إضافة helmet لتحسين الأمان
 const rateLimit = require('express-rate-limit');
 
 const { connectDB } = require('./config/db');
@@ -26,6 +26,7 @@ const allowedOrigins = [
     process.env.CLIENT_ORIGIN || 'http://localhost:5173'
 ];
 
+// التحقق من أصل الطلب للسماح فقط للأصول المصرح بها، مع دعم الطلبات بدون أصل 
 app.use(cors({
     origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin)) {
@@ -34,14 +35,15 @@ app.use(cors({
             callback(new Error('Not allowed by CORS'));
         }
     },
-    credentials: true
+    credentials: true // للسماح بإرسال الكوكيز مع الطلبات
 }));
 
 // ================= PARSERS =================
-app.use(express.json());
+app.use(express.json());//تحليل الطلب بصيغة JSON ليفهمه السيرفر
 app.use(cookieParser()); // تم التصحيح هنا ليتوافق مع الـ authMiddleware الخاص بك
 
 // ================= ROUTES =================
+//اي طلب  يتم توجيهه إلى المسارات المحددة في مجلد routes بناءً على نوع الطلب 
 app.use('/auth', require('./routes/auth'));
 app.use('/users', require('./routes/users'));
 app.use('/roles', require('./routes/roles'));
@@ -70,6 +72,7 @@ app.use((req, res) => {
 });
 
 // ================= GLOBAL ERROR HANDLER =================
+//  يتعامل مع أي خطأ يحدث في أي جزء من التطبيق ويرد برد موحد للخطأ في مرحلة التطوير
 app.use((err, req, res, next) => {
     console.error('Server Error:', err);
 

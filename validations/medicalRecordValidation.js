@@ -23,6 +23,14 @@ const createMedicalRecordSchema = Joi.object({
 
 const updateMedicalRecordSchema = Joi.object({
 
+    PatientID: Joi.number()
+        .integer()
+        .positive(),
+
+    DoctorID: Joi.number()
+        .integer()
+        .positive(),
+
     Diagnosis: Joi.string(),
 
     TreatmentPlan: Joi.string(),

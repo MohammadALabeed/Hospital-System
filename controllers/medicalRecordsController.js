@@ -75,19 +75,24 @@ const update = async (req, res) => {
 
         const { PatientID, DoctorID, Diagnosis, TreatmentPlan, XRayImagePath } = req.body;
 
-        if (!PatientID || !DoctorID || !Diagnosis || !TreatmentPlan) {
-            return res.status(400).json({ message: 'Required fields are missing' });
+        const existingResult = await sql.query`
+            SELECT * FROM MedicalRecords
+            WHERE RecordID = ${id}
+        `;
+
+        if (existingResult.recordset.length === 0) {
+            return res.status(404).json({ message: 'Medical record not found' });
         }
 
-   
+        const existingRecord = existingResult.recordset[0];
         const result = await sql.query`
             UPDATE MedicalRecords
             SET
-                PatientID = ${PatientID},
-                DoctorID = ${DoctorID},
-                Diagnosis = ${Diagnosis},
-                TreatmentPlan = ${TreatmentPlan},
-                XRayImagePath = ${XRayImagePath},
+                PatientID = ${PatientID === undefined ? existingRecord.PatientID : PatientID},
+                DoctorID = ${DoctorID === undefined ? existingRecord.DoctorID : DoctorID},
+                Diagnosis = ${Diagnosis === undefined ? existingRecord.Diagnosis : Diagnosis},
+                TreatmentPlan = ${TreatmentPlan === undefined ? existingRecord.TreatmentPlan : TreatmentPlan},
+                XRayImagePath = ${XRayImagePath === undefined ? existingRecord.XRayImagePath : XRayImagePath},
                 UpdatedAt = GETDATE()
             OUTPUT INSERTED.*
             WHERE RecordID = ${id}

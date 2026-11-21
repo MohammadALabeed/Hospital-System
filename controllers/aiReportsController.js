@@ -117,6 +117,7 @@ const remove = async (req, res) => {
  */
 const consultBoard = async (req, res) => {
   try {
+    const lang = req.body?.lang || req.query?.lang || "ar";
     const recordId = parseInt(req.params.recordId);
     if (isNaN(recordId)) {
       return res.status(400).json({ message: "Invalid Medical Record ID" });
@@ -154,8 +155,12 @@ const consultBoard = async (req, res) => {
       deliberation: {
         agent1_diagnostician: {
           name: "Agent 1 (Diagnostician - GPT-4)",
-          role: "التشخيص الأولي والتفريقي",
-          analysis: `بناءً على السجل الطبي والتشخيص (${record.Diagnosis || "أعراض غير محددة"})، يُرجح وجود التهاب في المجاري التنفسية يتطلب متابعة حرارية وسريرية.`,
+          role: lang === "en"
+            ? "Initial and differential diagnosis"
+            : "التشخيص الأولي والتفريقي",
+          analysis: lang === "en"
+            ? `Based on the medical record and diagnosis (${record.Diagnosis || "unspecified symptoms"}), a respiratory tract infection is suspected and warrants clinical and temperature monitoring.`
+            : `بناءً على السجل الطبي والتشخيص (${record.Diagnosis || "أعراض غير محددة"})، يُرجح وجود التهاب في المجاري التنفسية يتطلب متابعة حرارية وسريرية.`,
           differentials: [
             "Acute Bronchitis",
             "Upper Respiratory Tract Infection",
@@ -163,21 +168,29 @@ const consultBoard = async (req, res) => {
         },
         agent2_safetyAuditor: {
           name: "Agent 2 (Clinical Pharmacologist - Claude-3.5)",
-          role: "مراجعة الأدوية وموانع الاستعمال",
-          analysis: `بمراجعة الخطة العلاجية (${record.TreatmentPlan || "علاج روتيني"}) وفصيلة الدم (${record.BloodType || "غير محددة"})، لا توجد تداخلات دوائية حرجة مسجلة.`,
+          role: lang === "en"
+            ? "Medication and contraindication review"
+            : "مراجعة الأدوية وموانع الاستعمال",
+          analysis: lang === "en"
+            ? `Review of the treatment plan (${record.TreatmentPlan || "routine treatment"}) and blood type (${record.BloodType || "unspecified"}) reveals no documented critical drug interactions.`
+            : `بمراجعة الخطة العلاجية (${record.TreatmentPlan || "علاج روتيني"}) وفصيلة الدم (${record.BloodType || "غير محددة"})، لا توجد تداخلات دوائية حرجة مسجلة.`,
           drugWarnings: [],
         },
         agent3_chiefOfBoard: {
           name: "Agent 3 (Chief Consensus - Gemini-Pro)",
-          role: "رئيس المجلس وصياغة التقرير التوافقي",
-          synthesis:
-            "توافق أعضاء المجلس على استقرار الحالة مع الاستمرار بالخطة العلاجية الحالية وإجراء تحاليل متابعة عند الحاجة.",
+          role: lang === "en"
+            ? "Board chair and consensus report synthesis"
+            : "رئيس المجلس وصياغة التقرير التوافقي",
+          synthesis: lang === "en"
+            ? "The board members agree that the patient's condition is stable. Continue the current treatment plan and obtain follow-up laboratory tests as clinically indicated."
+            : "توافق أعضاء المجلس على استقرار الحالة مع الاستمرار بالخطة العلاجية الحالية وإجراء تحاليل متابعة عند الحاجة.",
           agreementScore: 0.95,
         },
       },
       consensusSummary: {
-        finalRecommendation:
-          "الحالة مستقرة، يُنصح بالراحة التامة، ترطيب كافٍ، ومراجعة الطبيب بعد 48 ساعة.",
+        finalRecommendation: lang === "en"
+          ? "The patient is clinically stable. Recommend rest, adequate hydration, and physician reassessment within 48 hours."
+          : "الحالة مستقرة، يُنصح بالراحة التامة، ترطيب كافٍ، ومراجعة الطبيب بعد 48 ساعة.",
         suggestedLabTests: ["CBC", "CRP"],
         urgencyLevel: "Medium",
       },

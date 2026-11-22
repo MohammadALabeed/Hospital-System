@@ -18,27 +18,27 @@ router.use(authenticate);
 // READ
 router.get(
     '/',
-    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR, ROLES.EMPLOYEE),
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.getAll
 );
 
 router.get(
     '/:id',
-    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR, ROLES.EMPLOYEE),
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.getById
 );
 
 // WRITE
 router.post(
     '/',
-    authorizeRoles(ROLES.ADMIN, ROLES.EMPLOYEE),
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     validate(createAppointmentSchema),
     controller.create
 );
 
 router.put(
     '/:id',
-    authorizeRoles(ROLES.ADMIN, ROLES.EMPLOYEE),
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     validate(updateAppointmentSchema),
     controller.update
 );

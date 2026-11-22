@@ -19,6 +19,12 @@ router.use(authenticate);
 
 // READ
 router.get(
+    '/record/:recordId',
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
+    controller.getByRecordId
+);
+
+router.get(
     '/',
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.getAll

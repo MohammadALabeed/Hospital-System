@@ -54,7 +54,9 @@ app.use('/appointments', require('./routes/appointments'));
 app.use('/medical-records', require('./routes/medicalRecords'));
 app.use('/prescriptions', require('./routes/prescriptions'));
 app.use('/ai-reports', require('./routes/aiReports'));
+app.use('/aiReports', require('./routes/aiReports'));
 app.use('/personal-info', require('./routes/personalInfo'));
+app.use('/dashboard', require('./routes/dashboard'));
 
 // ================= HEALTH CHECK =================
 app.get('/health', (req, res) => {

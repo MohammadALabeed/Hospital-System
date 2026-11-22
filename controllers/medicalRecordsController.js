@@ -5,8 +5,24 @@ const { sql } = require('../config/db');
 const getAll = async (req, res) => {
     try {
         const result = await sql.query(`
-            SELECT * FROM MedicalRecords
-            ORDER BY RecordID DESC
+            SELECT
+                r.*,
+                COALESCE(
+                    NULLIF(LTRIM(RTRIM(patientInfo.FullName)), ''),
+                    patientUser.Username
+                ) AS PatientName,
+                COALESCE(
+                    NULLIF(LTRIM(RTRIM(doctorInfo.FullName)), ''),
+                    doctorUser.Username
+                ) AS DoctorName
+            FROM MedicalRecords r
+            LEFT JOIN Patients p ON p.PatientID = r.PatientID
+            LEFT JOIN Users patientUser ON patientUser.UserID = p.UserID
+            LEFT JOIN PersonalInfo patientInfo ON patientInfo.UserID = p.UserID
+            LEFT JOIN Doctors d ON d.DoctorID = r.DoctorID
+            LEFT JOIN Users doctorUser ON doctorUser.UserID = d.UserID
+            LEFT JOIN PersonalInfo doctorInfo ON doctorInfo.UserID = d.UserID
+            ORDER BY r.RecordID DESC
         `);
         res.status(200).json(result.recordset);
     } catch (err) {

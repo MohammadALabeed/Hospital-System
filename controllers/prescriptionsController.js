@@ -44,11 +44,48 @@ const getById = async (req, res) => {
 
 
 
+const getByRecordId = async (req, res) => {
+    try {
+        const recordId = parseInt(req.params.recordId);
+        if (isNaN(recordId) || recordId <= 0) {
+            return res.status(400).json({ message: 'Invalid Medical Record ID' });
+        }
+
+        const result = await sql.query`
+            SELECT * FROM Prescriptions
+            WHERE RecordID = ${recordId}
+            ORDER BY PrescriptionID DESC
+        `;
+
+        res.status(200).json(result.recordset);
+    } catch (err) {
+        console.error('Get Prescriptions By Record ID Error:', err);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+
+
 const create = async (req, res) => {
     try {
         const { RecordID, Medication, Dosage, Notes } = req.body;
 
-       
+        if (!RecordID || !Medication || !Dosage) {
+            return res.status(400).json({
+                message: 'RecordID, Medication and Dosage are required'
+            });
+        }
+
+        const recordExists = await sql.query`
+            SELECT RecordID FROM MedicalRecords
+            WHERE RecordID = ${RecordID}
+        `;
+
+        if (recordExists.recordset.length === 0) {
+            return res.status(404).json({
+                message: 'Medical record not found'
+            });
+        }
 
         const result = await sql.query`
             INSERT INTO Prescriptions (RecordID, Medication, Dosage, Notes)
@@ -127,4 +164,4 @@ const remove = async (req, res) => {
     }
 };
 
-module.exports = { getAll, getById, create, update, remove };
+module.exports = { getAll, getById, getByRecordId, create, update, remove };

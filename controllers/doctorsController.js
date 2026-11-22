@@ -7,8 +7,17 @@ const doctorSchema = require('../validations/doctorValidation');
 const getAll = async (req, res) => {
     try {
         const result = await sql.query(`
-            SELECT * FROM Doctors
-            ORDER BY DoctorID DESC
+            SELECT
+                d.*,
+                d.Specialization AS Specialty,
+                COALESCE(
+                    NULLIF(LTRIM(RTRIM(pi.FullName)), ''),
+                    u.Username
+                ) AS DoctorName
+            FROM Doctors d
+            LEFT JOIN Users u ON u.UserID = d.UserID
+            LEFT JOIN PersonalInfo pi ON pi.UserID = d.UserID
+            ORDER BY d.DoctorID DESC
         `);
 
         res.status(200).json(result.recordset);

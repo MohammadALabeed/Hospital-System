@@ -13,16 +13,21 @@ const {
     updateAIReportSchema
 } = require('../validations/aiReportValidation');
 
-// حماية جميع المسارات بتسجيل الدخول
-router.use(authenticate);
-
 // ==========================================
-// استشارة المجلس الطبي الذكي (Medical Board)
+// مسارات محددة أولاً لتجنب التقاطها بواسطة /:id
 // ==========================================
 router.post(
     '/consult/:recordId',
+    authenticate,
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.consultBoard
+);
+
+router.get(
+    '/record/:recordId',
+    authenticate,
+    authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
+    controller.getByRecordId
 );
 
 // ==========================================
@@ -32,12 +37,14 @@ router.post(
 // READ
 router.get(
     '/',
+    authenticate,
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.getAll
 );
 
 router.get(
     '/:id',
+    authenticate,
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     controller.getById
 );
@@ -45,6 +52,7 @@ router.get(
 // WRITE
 router.post(
     '/',
+    authenticate,
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     validate(createAIReportSchema),
     controller.create
@@ -52,6 +60,7 @@ router.post(
 
 router.put(
     '/:id',
+    authenticate,
     authorizeRoles(ROLES.ADMIN, ROLES.DOCTOR),
     validate(updateAIReportSchema),
     controller.update
@@ -60,6 +69,7 @@ router.put(
 // DELETE
 router.delete(
     '/:id',
+    authenticate,
     authorizeRoles(ROLES.ADMIN),
     controller.remove
 );

@@ -1,5 +1,26 @@
-const { sql } = require('../config/db');
+const { sql, getPool } = require('../config/db');
+const bcrypt = require('bcrypt');
+const ROLES = require('../config/roles');
 
+const patientDetailsQuery = `
+    SELECT
+        p.*,
+        COALESCE(
+            NULLIF(LTRIM(RTRIM(pi.FullName)), ''),
+            u.Username
+        ) AS FullName,
+        pi.Email,
+        pi.DateOfBirth,
+        pi.Gender,
+        pi.Address,
+        COALESCE(
+            NULLIF(LTRIM(RTRIM(pi.FullName)), ''),
+            u.Username
+        ) AS PatientName
+    FROM Patients p
+    LEFT JOIN Users u ON u.UserID = p.UserID
+    LEFT JOIN PersonalInfo pi ON pi.UserID = p.UserID
+`;
 
 // ==========================
 // GET ALL PATIENTS
@@ -7,15 +28,7 @@ const { sql } = require('../config/db');
 const getAll = async (req, res) => {
     try {
         const result = await sql.query(`
-            SELECT
-                p.*,
-                COALESCE(
-                    NULLIF(LTRIM(RTRIM(pi.FullName)), ''),
-                    u.Username
-                ) AS PatientName
-            FROM Patients p
-            LEFT JOIN Users u ON u.UserID = p.UserID
-            LEFT JOIN PersonalInfo pi ON pi.UserID = p.UserID
+            ${patientDetailsQuery}
             ORDER BY p.PatientID DESC
         `);
 
@@ -43,18 +56,12 @@ const getById = async (req, res) => {
             });
         }
 
-        const result = await sql.query`
-            SELECT
-                p.*,
-                COALESCE(
-                    NULLIF(LTRIM(RTRIM(pi.FullName)), ''),
-                    u.Username
-                ) AS PatientName
-            FROM Patients p
-            LEFT JOIN Users u ON u.UserID = p.UserID
-            LEFT JOIN PersonalInfo pi ON pi.UserID = p.UserID
-            WHERE p.PatientID = ${id}
-        `;
+        const result = await getPool().request()
+            .input('PatientID', sql.Int, id)
+            .query(`
+                ${patientDetailsQuery}
+                WHERE p.PatientID = @PatientID
+            `);
 
         if (result.recordset.length === 0) {
             return res.status(404).json({
@@ -75,31 +82,110 @@ const getById = async (req, res) => {
 
 
 const create = async (req, res) => {
+    let transaction;
+    let transactionStarted = false;
+    let transactionCompleted = false;
+
     try {
-        const { UserID, BloodType } = req.body;
+        const {
+            UserID,
+            FirstName,
+            LastName,
+            Email,
+            Username,
+            Password,
+            DateOfBirth,
+            Gender,
+            Address,
+            BloodType
+        } = req.body;
 
-       
+        const pool = getPool();
+        let patient;
 
-        const result = await sql.query`
-            INSERT INTO Patients
-            (
-                UserID,
-                BloodType
-            )
-            OUTPUT INSERTED.*
-            VALUES
-            (
-                ${UserID},
-                ${BloodType}
-            )
-        `;
+        if (UserID !== undefined) {
+            const userResult = await pool.request()
+                .input('UserID', sql.Int, UserID)
+                .query('SELECT UserID FROM Users WHERE UserID = @UserID');
+
+            if (userResult.recordset.length === 0) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+
+            const result = await pool.request()
+                .input('UserID', sql.Int, UserID)
+                .input('BloodType', sql.NVarChar(5), BloodType)
+                .query(`
+                    INSERT INTO Patients (UserID, BloodType)
+                    OUTPUT INSERTED.*
+                    VALUES (@UserID, @BloodType)
+                `);
+            patient = result.recordset[0];
+        } else {
+            const passwordHash = await bcrypt.hash(Password, 10);
+            transaction = new sql.Transaction(pool);
+            await transaction.begin();
+            transactionStarted = true;
+
+            const userResult = await new sql.Request(transaction)
+                .input('Username', sql.NVarChar(50), Username)
+                .input('PasswordHash', sql.NVarChar(255), passwordHash)
+                .input('RoleID', sql.Int, ROLES.PATIENT)
+                .query(`
+                    INSERT INTO Users (Username, PasswordHash, RoleID, IsActive)
+                    OUTPUT INSERTED.UserID
+                    VALUES (@Username, @PasswordHash, @RoleID, 1)
+                `);
+            const newUserID = userResult.recordset[0].UserID;
+
+            await new sql.Request(transaction)
+                .input('UserID', sql.Int, newUserID)
+                .input('FullName', sql.NVarChar(150), `${FirstName.trim()} ${LastName.trim()}`)
+                .input('Email', sql.NVarChar(100), Email)
+                .input('Address', sql.NVarChar(255), Address)
+                .input('DateOfBirth', sql.DateTime, DateOfBirth ? new Date(DateOfBirth) : null)
+                .input('Gender', sql.NVarChar(10), Gender)
+                .query(`
+                    INSERT INTO PersonalInfo
+                        (UserID, FullName, Email, Address, DateOfBirth, Gender)
+                    VALUES
+                        (@UserID, @FullName, @Email, @Address, @DateOfBirth, @Gender)
+                `);
+
+            const patientResult = await new sql.Request(transaction)
+                .input('UserID', sql.Int, newUserID)
+                .input('BloodType', sql.NVarChar(5), BloodType)
+                .query(`
+                    INSERT INTO Patients (UserID, BloodType)
+                    OUTPUT INSERTED.PatientID
+                    VALUES (@UserID, @BloodType)
+                `);
+
+            const detailsResult = await new sql.Request(transaction)
+                .input('PatientID', sql.Int, patientResult.recordset[0].PatientID)
+                .query(`
+                    ${patientDetailsQuery}
+                    WHERE p.PatientID = @PatientID
+                `);
+
+            patient = detailsResult.recordset[0];
+            await transaction.commit();
+            transactionCompleted = true;
+        }
 
         res.status(201).json({
             message: 'Patient created successfully',
-            data: result.recordset[0]
+            data: patient
         });
 
     } catch (err) {
+        if (transactionStarted && !transactionCompleted && transaction._aborted === false) {
+            try {
+                await transaction.rollback();
+            } catch (rollbackError) {
+                console.error('Rollback Patient Creation Error:', rollbackError);
+            }
+        }
         console.error('Create Patient Error:', err);
         res.status(500).json({
             message: 'Internal server error'

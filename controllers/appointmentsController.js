@@ -1,4 +1,5 @@
-const { sql } = require('../config/db');
+const { sql, getPool } = require('../config/db');
+const { parseAppointmentDate } = require('../validations/appointmentValidation');
 
 // GET ALL APPOINTMENTS
 const getAll = async (req, res) => {
@@ -61,13 +62,22 @@ const create = async (req, res) => {
     try {
         const { PatientID, DoctorID, AppointmentDate, Status } = req.body;
 
-      
+        const appointmentDate = parseAppointmentDate(AppointmentDate);
+        if (!appointmentDate) {
+            console.error('Create Appointment Validation Error: invalid AppointmentDate', AppointmentDate);
+            return res.status(400).json({ message: 'AppointmentDate must be a valid local date and time' });
+        }
 
-        const result = await sql.query`
-            INSERT INTO Appointments (PatientID, DoctorID, AppointmentDate, Status)
-            OUTPUT INSERTED.*
-            VALUES (${PatientID}, ${DoctorID}, ${AppointmentDate}, ${Status})
-        `;
+        const result = await getPool().request()
+            .input('PatientID', sql.Int, PatientID)
+            .input('DoctorID', sql.Int, DoctorID)
+            .input('AppointmentDate', sql.DateTime, appointmentDate)
+            .input('Status', sql.NVarChar, Status)
+            .query(`
+                INSERT INTO Appointments (PatientID, DoctorID, AppointmentDate, Status)
+                OUTPUT INSERTED.*
+                VALUES (@PatientID, @DoctorID, @AppointmentDate, @Status)
+            `);
 
         res.status(201).json({
             message: 'Appointment created successfully',

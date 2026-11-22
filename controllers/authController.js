@@ -1,5 +1,6 @@
 const { sql, getPool } = require('../config/db');
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
 
 const login = async (req, res) => {
     try {
@@ -35,8 +36,10 @@ const login = async (req, res) => {
             });
         }
 
-        //  TEMP FIX (بدون bcrypt للتجربة)
-        const validPassword = Password === user.PasswordHash;
+        const isBcryptHash = /^\$2[aby]\$\d{2}\$/.test(user.PasswordHash);
+        const validPassword = isBcryptHash
+            ? await bcrypt.compare(Password, user.PasswordHash)
+            : Password === user.PasswordHash;
 
         if (!validPassword) {
             return res.status(401).json({
@@ -70,7 +73,7 @@ const login = async (req, res) => {
         });
 
     } catch (err) {
-        console.log("🔥 LOGIN ERROR:", err);
+        console.error('Login Error:', err);
         return res.status(500).json({
             error: err.message
         });

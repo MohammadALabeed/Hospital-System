@@ -1,20 +1,21 @@
 const { sql } = require('../config/db');
+const asyncHandler = require('../Middleware/asyncHandler');
 
 
 
 
 
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
     try {
 
         const result = await sql.query`
             SELECT * FROM Roles
             ORDER BY RoleID ASC
         `;
-        res.status(200).json(result.recordset);
+        return res.status(200).json(result.recordset);
     } catch (err) {
         console.error('Get All Roles Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
@@ -23,7 +24,7 @@ const getAll = async (req, res) => {
 
 
 
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -39,17 +40,17 @@ const getById = async (req, res) => {
             return res.status(404).json({ message: 'Role not found' });
         }
 
-        res.status(200).json(result.recordset[0]);
+        return res.status(200).json(result.recordset[0]);
     } catch (err) {
         console.error('Get Role By ID Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 
 
 
-const create = async (req, res) => {
+const create = async (req, res, next) => {
     try {
         const { RoleName } = req.body;
        
@@ -69,19 +70,19 @@ const create = async (req, res) => {
             VALUES (${RoleName})
         `;
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'Role created successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Create Role Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 
 
-const update = async (req, res) => {
+const update = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -104,19 +105,19 @@ const update = async (req, res) => {
             return res.status(404).json({ message: 'Role not found' });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: 'Role updated successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Update Role Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 
 
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -132,15 +133,17 @@ const remove = async (req, res) => {
             return res.status(404).json({ message: 'Role not found' });
         }
 
-        res.status(200).json({ message: 'Role deleted successfully' });
+        return res.status(200).json({ message: 'Role deleted successfully' });
     } catch (err) {
         console.error('Delete Role Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
-
-
-
-
-module.exports = { getAll, getById, create, update, remove };
+module.exports = {
+    getAll: asyncHandler(getAll),
+    getById: asyncHandler(getById),
+    create: asyncHandler(create),
+    update: asyncHandler(update),
+    remove: asyncHandler(remove)
+};

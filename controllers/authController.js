@@ -1,8 +1,9 @@
 const { sql, getPool } = require('../config/db');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
+const asyncHandler = require('../Middleware/asyncHandler');
 
-const login = async (req, res) => {
+const login = async (req, res, next) => {
     try {
         const { Username, Password } = req.body;
 
@@ -74,9 +75,7 @@ const login = async (req, res) => {
 
     } catch (err) {
         console.error('Login Error:', err);
-        return res.status(500).json({
-            error: err.message
-        });
+        return next(err);
     }
 };
 
@@ -93,6 +92,6 @@ const logout = (req, res) => {
 };
 
 module.exports = {
-    login,
+    login: asyncHandler(login),
     logout
 };

@@ -1,8 +1,9 @@
 const { sql, getPool } = require('../config/db');
 const { parseAppointmentDate } = require('../validations/appointmentValidation');
+const asyncHandler = require('../Middleware/asyncHandler');
 
 // GET ALL APPOINTMENTS
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
     try {
         const result = await sql.query(`
             SELECT
@@ -24,16 +25,16 @@ const getAll = async (req, res) => {
             LEFT JOIN PersonalInfo doctorInfo ON doctorInfo.UserID = d.UserID
             ORDER BY a.AppointmentID DESC
         `);
-        res.status(200).json(result.recordset);
+        return res.status(200).json(result.recordset);
     } catch (err) {
         console.error('Get All Appointments Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 
 
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -49,16 +50,16 @@ const getById = async (req, res) => {
             return res.status(404).json({ message: 'Appointment not found' });
         }
 
-        res.status(200).json(result.recordset[0]);
+        return res.status(200).json(result.recordset[0]);
     } catch (err) {
         console.error('Get Appointment By ID Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 
 
-const create = async (req, res) => {
+const create = async (req, res, next) => {
     try {
         const { PatientID, DoctorID, AppointmentDate, Status } = req.body;
 
@@ -79,19 +80,27 @@ const create = async (req, res) => {
                 VALUES (@PatientID, @DoctorID, @AppointmentDate, @Status)
             `);
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'Appointment created successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Create Appointment Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+
+        const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+        if (sqlErrorNumber === 547) {
+            return res.status(400).json({
+                message: 'Invalid PatientID or DoctorID'
+            });
+        }
+
+        return next(err);
     }
 };
 
 
 
-const update = async (req, res) => {
+const update = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         const { PatientID, DoctorID, AppointmentDate, Status } = req.body;
@@ -103,56 +112,87 @@ const update = async (req, res) => {
             return res.status(400).json({ message: 'All fields are required' });
         }
 
-  
-        const result = await sql.query`
-            UPDATE Appointments
-            SET
-                PatientID = ${PatientID},
-                DoctorID = ${DoctorID},
-                AppointmentDate = ${AppointmentDate},
-                Status = ${Status}
-            OUTPUT INSERTED.*
-            WHERE AppointmentID = ${id}
-        `;
+        const appointmentDate = parseAppointmentDate(AppointmentDate);
+        if (!appointmentDate) {
+            return res.status(400).json({ message: 'AppointmentDate must be a valid local date and time' });
+        }
 
-        if (result.recordset.length === 0) {
+        const result = await getPool().request()
+            .input('AppointmentID', sql.Int, id)
+            .input('PatientID', sql.Int, PatientID)
+            .input('DoctorID', sql.Int, DoctorID)
+            .input('AppointmentDate', sql.DateTime, appointmentDate)
+            .input('Status', sql.NVarChar, Status)
+            .query(`
+                UPDATE Appointments
+                SET
+                    PatientID = @PatientID,
+                    DoctorID = @DoctorID,
+                    AppointmentDate = @AppointmentDate,
+                    Status = @Status
+                OUTPUT INSERTED.*
+                WHERE AppointmentID = @AppointmentID
+            `);
+
+        if (!result.recordset || result.recordset.length === 0) {
             return res.status(404).json({ message: 'Appointment not found' });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: 'Appointment updated successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Update Appointment Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+
+        const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+        if (sqlErrorNumber === 547) {
+            return res.status(400).json({
+                message: 'Invalid PatientID or DoctorID'
+            });
+        }
+
+        return next(err);
     }
 };
 
 
 
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
             return res.status(400).json({ message: 'Invalid Appointment ID' });
         }
 
-
         const result = await sql.query`
             DELETE FROM Appointments WHERE AppointmentID = ${id};
             SELECT @@ROWCOUNT AS RowsAffected;
         `;
 
-        if (result.recordset[0].RowsAffected === 0) {
+        if (!result.recordset || result.recordset.length === 0 || result.recordset[0].RowsAffected === 0) {
             return res.status(404).json({ message: 'Appointment not found' });
         }
 
-        res.status(200).json({ message: 'Appointment deleted successfully' });
+        return res.status(200).json({ message: 'Appointment deleted successfully' });
     } catch (err) {
         console.error('Delete Appointment Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+
+        const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+        if (sqlErrorNumber === 547) {
+            return res.status(400).json({
+                message: 'لا يمكن حذف موعد مرتبط بسجل طبي'
+            });
+        }
+
+        return next(err);
     }
 };
 
-module.exports = { getAll, getById, create, update, remove };
+module.exports = {
+    getAll: asyncHandler(getAll),
+    getById: asyncHandler(getById),
+    create: asyncHandler(create),
+    update: asyncHandler(update),
+    remove: asyncHandler(remove)
+};

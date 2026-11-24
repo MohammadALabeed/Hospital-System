@@ -1,6 +1,7 @@
 const { sql } = require('../config/db');
+const asyncHandler = require('../Middleware/asyncHandler');
 
-const getStats = async (req, res) => {
+const getStats = async (req, res, next) => {
     try {
         const result = await sql.query(`
             SELECT
@@ -12,15 +13,13 @@ const getStats = async (req, res) => {
                 (SELECT COUNT(*) FROM AIReports) AS totalAIReports
         `);
 
-        res.status(200).json(result.recordset[0]);
+        return res.status(200).json(result.recordset[0]);
     } catch (err) {
         console.error('Get Dashboard Stats Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
 module.exports = {
-    getStats
+    getStats: asyncHandler(getStats)
 };

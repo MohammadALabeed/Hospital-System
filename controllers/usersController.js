@@ -1,8 +1,9 @@
-const { getPool } = require('../config/db');
+const { sql, getPool } = require('../config/db');
 const bcrypt = require('bcrypt');
+const asyncHandler = require('../Middleware/asyncHandler');
 
 // 1. جلب جميع المستخدمين (للمدير فقط كما حددنا في الـ Routes)
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
     try {
         const pool = await getPool();
         // نجلب البيانات مع استبعاد كلمة المرور لأواعي الأمان
@@ -12,15 +13,15 @@ const getAll = async (req, res) => {
             ORDER BY UserID DESC
         `);
 
-        res.status(200).json(result.recordset);
+        return res.status(200).json(result.recordset);
     } catch (err) {
         console.error('Get All Users Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 // 2. جلب مستخدم معين عن طريق الـ ID (محمي بفلتر الملكية أو المدير)
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -38,23 +39,27 @@ const getById = async (req, res) => {
             return res.status(404).json({ message: 'User not found' });
         }
 
-        res.status(200).json(result.recordset[0]);
+        return res.status(200).json(result.recordset[0]);
     } catch (err) {
         console.error('Get User By ID Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 // 3. إنشاء مستخدم جديد (تشفير كلمة المرور + منع تكرار اسم المستخدم)
-const createUser = async (req, res) => {
+const createUser = async (req, res, next) => {
     try {
         const { Username, Password, RoleID } = req.body;
         const pool = await getPool();
 
         // فحص هل اسم المستخدم محجوز مسبقاً لمنع التكرار (Unique Username)
-        const userExists = await pool.query(`
-            SELECT * FROM Users WHERE Username = ${Username}
-        `);
+        const userExists = await pool.request()
+            .input('Username', sql.NVarChar(50), Username)
+            .query(`
+                SELECT TOP 1 UserID
+                FROM Users
+                WHERE Username = @Username
+            `);
 
         if (userExists.recordset.length > 0) {
             return res.status(409).json({ message: 'Username is already taken' });
@@ -65,24 +70,28 @@ const createUser = async (req, res) => {
         const hashedPassword = await bcrypt.hash(Password, saltRounds);
 
         // إدخال الحساب الجديد وجلب بياناته مباشرة (بدون الباسورد بالطبع)
-        const result = await pool.query(`
-            INSERT INTO Users (Username, Password, RoleID, IsActive)
-            OUTPUT INSERTED.UserID, INSERTED.Username, INSERTED.RoleID, INSERTED.IsActive
-            VALUES (${Username}, ${hashedPassword}, ${RoleID}, 1)
-        `);
+        const result = await pool.request()
+            .input('Username', sql.NVarChar(50), Username)
+            .input('Password', sql.NVarChar(255), hashedPassword)
+            .input('RoleID', sql.Int, RoleID)
+            .query(`
+                INSERT INTO Users (Username, PasswordHash, RoleID, IsActive)
+                OUTPUT INSERTED.UserID, INSERTED.Username, INSERTED.RoleID, INSERTED.IsActive
+                VALUES (@Username, @Password, @RoleID, 1)
+            `);
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'User created successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Create User Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 // 4. تحديث بيانات المستخدم (تحديث ذكي اختياري مع دعم تشفير الباسورد الجديد إن وُجد)
-const update = async (req, res) => {
+const update = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -136,18 +145,18 @@ const update = async (req, res) => {
             WHERE UserID = ${id}
         `);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: 'User updated successfully',
             data: result.recordset[0]
         });
     } catch (err) {
         console.error('Update User Error:', err);
-        res.status(500).json({ message: 'Internal server error' });
+        return next(err);
     }
 };
 
 // 5. حذف مستخدم (للمدير فقط)
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         if (isNaN(id)) {
@@ -164,19 +173,17 @@ const remove = async (req, res) => {
             return res.status(404).json({ message: 'User not found' });
         }
 
-        res.status(200).json({ message: 'User deleted successfully' });
+        return res.status(200).json({ message: 'User deleted successfully' });
     } catch (err) {
         console.error('Delete User Error:', err);
-        res.status(500).json({ 
-            message: 'Internal server error. Note: Check if user is linked to other tables (Doctors/Employees/Patients)' 
-        });
+        return next(err);
     }
 };
 
 module.exports = {
-    getAll,
-    getById,
-    createUser,
-    remove,
-    update
+    getAll: asyncHandler(getAll),
+    getById: asyncHandler(getById),
+    createUser: asyncHandler(createUser),
+    remove: asyncHandler(remove),
+    update: asyncHandler(update)
 };

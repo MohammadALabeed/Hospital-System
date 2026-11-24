@@ -1,10 +1,11 @@
 const { sql } = require('../config/db');
 const doctorSchema = require('../validations/doctorValidation');
+const asyncHandler = require('../Middleware/asyncHandler');
 
 
 
 
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
     try {
         const result = await sql.query(`
             SELECT
@@ -20,18 +21,16 @@ const getAll = async (req, res) => {
             ORDER BY d.DoctorID DESC
         `);
 
-        res.status(200).json(result.recordset);
+        return res.status(200).json(result.recordset);
 
     } catch (err) {
         console.error('Get All Doctors Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
 
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
 
@@ -52,20 +51,18 @@ const getById = async (req, res) => {
             });
         }
 
-        res.status(200).json(result.recordset[0]);
+        return res.status(200).json(result.recordset[0]);
 
     } catch (err) {
         console.error('Get Doctor By ID Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
 
 
 
-const create = async (req, res) => {
+const create = async (req, res, next) => {
     try {
        
     
@@ -105,16 +102,14 @@ const create = async (req, res) => {
             )
         `;
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'Doctor created successfully',
             data: result.recordset[0]
         });
 
     } catch (err) {
         console.error('Create Doctor Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
@@ -122,7 +117,7 @@ const create = async (req, res) => {
 
 
 
-const update = async (req, res) => {
+const update = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
 
@@ -160,16 +155,14 @@ const update = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: 'Doctor updated successfully',
             data: result.recordset[0] // الآن المتغير يحتوي على البيانات الجديدة بشكل آمن
         });
 
     } catch (err) {
         console.error('Update Doctor Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
@@ -177,7 +170,7 @@ const update = async (req, res) => {
 
 
 
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
 
@@ -199,23 +192,20 @@ const remove = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: 'Doctor deleted successfully'
         });
 
     } catch (err) {
         console.error('Delete Doctor Error:', err);
-        res.status(500).json({
-            message: 'Internal server error'
-        });
+        return next(err);
     }
 };
 
-
 module.exports = {
-    getAll,
-    getById,
-    create,
-    update,
-    remove
+    getAll: asyncHandler(getAll),
+    getById: asyncHandler(getById),
+    create: asyncHandler(create),
+    update: asyncHandler(update),
+    remove: asyncHandler(remove)
 };

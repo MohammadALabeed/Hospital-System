@@ -1,4 +1,5 @@
 const { sql } = require("../config/db");
+const asyncHandler = require("../Middleware/asyncHandler");
 
 const isReportTextTooLongError = (err) =>
   err?.number === 8152 ||
@@ -15,20 +16,20 @@ const logReportTextLengthError = (err, operation) => {
   return true;
 };
 
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
   try {
     const result = await sql.query(`
             SELECT * FROM AIReports
             ORDER BY ReportID DESC
         `);
-    res.status(200).json(result.recordset);
+    return res.status(200).json(result.recordset);
   } catch (err) {
     console.error("Get All AI Reports Error:", err);
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     if (isNaN(id)) {
@@ -44,14 +45,14 @@ const getById = async (req, res) => {
       return res.status(404).json({ message: "AI Report not found" });
     }
 
-    res.status(200).json(result.recordset[0]);
+    return res.status(200).json(result.recordset[0]);
   } catch (err) {
     console.error("Get AI Report By ID Error:", err);
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
-const create = async (req, res) => {
+const create = async (req, res, next) => {
   try {
     const { RecordID, ReportText } = req.body;
 
@@ -61,7 +62,7 @@ const create = async (req, res) => {
             VALUES (${RecordID}, ${ReportText})
         `;
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "AI report created successfully",
       data: result.recordset[0],
     });
@@ -72,11 +73,11 @@ const create = async (req, res) => {
         message: "ReportText column is too small. Configure it as NVARCHAR(MAX)."
       });
     }
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
-const update = async (req, res) => {
+const update = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     const { ReportText } = req.body;
@@ -99,7 +100,7 @@ const update = async (req, res) => {
       return res.status(404).json({ message: "AI Report not found" });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "AI report updated successfully",
       data: result.recordset[0],
     });
@@ -110,11 +111,11 @@ const update = async (req, res) => {
         message: "ReportText column is too small. Configure it as NVARCHAR(MAX)."
       });
     }
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     if (isNaN(id)) {
@@ -130,14 +131,14 @@ const remove = async (req, res) => {
       return res.status(404).json({ message: "AI Report not found" });
     }
 
-    res.status(200).json({ message: "AI report deleted successfully" });
+    return res.status(200).json({ message: "AI report deleted successfully" });
   } catch (err) {
     console.error("Delete AI Report Error:", err);
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
-const getByRecordId = async (req, res) => {
+const getByRecordId = async (req, res, next) => {
   try {
     const recordId = parseInt(req.params.recordId);
     if (isNaN(recordId)) {
@@ -170,10 +171,10 @@ const getByRecordId = async (req, res) => {
       };
     });
 
-    res.status(200).json(reports);
+    return res.status(200).json(reports);
   } catch (err) {
     console.error("Get AI Reports By Record ID Error:", err);
-    res.status(500).json({ message: "Internal server error" });
+    return next(err);
   }
 };
 
@@ -328,7 +329,7 @@ Keep the JSON structure. This is a clinical decision-support draft and must not 
 /**
  * دالة استشارة المجلس الطبي الذكي (Multi-Agent Medical Board Consensus)
  */
-const consultBoard = async (req, res) => {
+const consultBoard = async (req, res, next) => {
   try {
     const lang = req.body?.lang || req.query?.lang || "ar";
     const recordId = parseInt(req.params.recordId);
@@ -473,7 +474,7 @@ const consultBoard = async (req, res) => {
             VALUES (${recordId}, ${reportTextJSON})
         `;
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "تم انعقاد المجلس الطبي بنجاح وصدور التقرير التوافقي",
       report: insertResult.recordset[0],
       boardDetails: boardPayload,
@@ -485,20 +486,16 @@ const consultBoard = async (req, res) => {
         message: "ReportText column is too small. Configure it as NVARCHAR(MAX)."
       });
     }
-    res
-      .status(500)
-      .json({
-        message: "Internal server error while consulting medical board",
-      });
+    return next(err);
   }
 };
 
 module.exports = {
-  getAll,
-  getById,
-  getByRecordId,
-  create,
-  update,
-  remove,
-  consultBoard,
+  getAll: asyncHandler(getAll),
+  getById: asyncHandler(getById),
+  getByRecordId: asyncHandler(getByRecordId),
+  create: asyncHandler(create),
+  update: asyncHandler(update),
+  remove: asyncHandler(remove),
+  consultBoard: asyncHandler(consultBoard),
 };

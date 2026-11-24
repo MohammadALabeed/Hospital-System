@@ -1,5 +1,13 @@
 require('dotenv').config();
 
+process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled Rejection:', reason);
+});
+
+process.on('uncaughtException', (error) => {
+    console.error('Uncaught Exception:', error);
+});
+
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');//يقرا الكوكيز من طلبات المتصفح
@@ -74,15 +82,39 @@ app.use((req, res) => {
 });
 
 // ================= GLOBAL ERROR HANDLER =================
-//  يتعامل مع أي خطأ يحدث في أي جزء من التطبيق ويرد برد موحد للخطأ في مرحلة التطوير
 app.use((err, req, res, next) => {
     console.error('Server Error:', err);
 
-    res.status(err.statusCode || 500).json({
-        error: 'Internal Server Error',
-        message: process.env.NODE_ENV === 'development'
-            ? err.message
-            : undefined
+    if (res.headersSent) {
+        return next(err);
+    }
+
+    const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+    if (sqlErrorNumber === 2627) {
+        return res.status(409).json({
+            message: 'Duplicate data: a record with the same unique value already exists'
+        });
+    }
+    if (sqlErrorNumber === 547) {
+        return res.status(409).json({
+            message: 'Operation cannot be completed because this record is linked to other records'
+        });
+    }
+    if (sqlErrorNumber === 207) {
+        return res.status(400).json({
+            message: 'Invalid database column name used in the request'
+        });
+    }
+
+    const statusCode = err.statusCode || err.status || 500;
+    if (statusCode >= 400 && statusCode < 500) {
+        return res.status(statusCode).json({
+            message: err.message || 'Bad request'
+        });
+    }
+
+    return res.status(500).json({
+        message: 'Internal server error'
     });
 });
 
@@ -91,17 +123,23 @@ const PORT = process.env.PORT || 3000;
 
 const startServer = async () => {
     try {
-        // الاتصال بقاعدة البيانات (ملف db.js المطور يتكفل بالباقي)
         await connectDB();
-
-        app.listen(PORT, () => {
-            console.log(`🚀 Server running on port ${PORT}`);
-        });
-
     } catch (error) {
-        console.error('❌ DB Connection Failed:', error.message);
-        process.exit(1);
+        console.error('❌ DB Connection Failed:', error.message || error);
     }
+
+    const server = app.listen(PORT, () => {
+        console.log(`🚀 Server running on port ${PORT}`);
+    });
+
+    server.on('error', (error) => {
+        if (error && error.code === 'EADDRINUSE') {
+            console.error(`Port ${PORT} is already in use. Please stop the process using this port or set a different PORT.`);
+            return;
+        }
+
+        console.error('Server Listen Error:', error);
+    });
 };
 
 startServer();

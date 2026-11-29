@@ -23,7 +23,8 @@ app.use(helmet());
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: 5000,
+    skip: () => process.env.NODE_ENV === 'development',
     message: { error: 'طلبات كثيرة جداً، حاول لاحقاً.' }
 });
 
@@ -83,7 +84,8 @@ app.use((req, res) => {
 
 // ================= GLOBAL ERROR HANDLER =================
 app.use((err, req, res, next) => {
-    console.error('Server Error:', err);
+    const route = /^\/(doctors|appointments)(?:\/|$)/.exec(req.originalUrl)?.[1];
+    console.error(route ? `${route} Route Error:` : 'Server Error:', err);
 
     if (res.headersSent) {
         return next(err);

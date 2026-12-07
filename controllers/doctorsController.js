@@ -1,5 +1,4 @@
 const { sql } = require('../config/db');
-const doctorSchema = require('../validations/doctorValidation');
 const asyncHandler = require('../Middleware/asyncHandler');
 
 

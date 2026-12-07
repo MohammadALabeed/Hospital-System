@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 process.on('unhandledRejection', (reason) => {
     console.error('Unhandled Rejection:', reason);

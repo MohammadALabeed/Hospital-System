@@ -253,77 +253,72 @@ const parseAIJson = (text) => {
 
 const generateBoardPayloadWithAI = async (boardPayload, record, lang) => {
   const geminiKey = process.env.GEMINI_API_KEY;
-  const openAiKey = process.env.OPENAI_API_KEY;
 
-  if (!geminiKey && !openAiKey) return null;
-  if (typeof globalThis.fetch !== "function") return null;
+  if (!geminiKey) {
+    console.log("[AI Board] Source: Local Offline Fallback (Reason: GEMINI_API_KEY is not configured)");
+    return null;
+  }
 
   const prompt = `
-Return only valid JSON matching this structure and no markdown:
+You are a Multi-Agent Medical Board Consensus providing clinical decision support.
+Analyze the patient's diagnosis and treatment plan, including medications and potential
+drug-drug interactions, contraindications, and relevant safety risks. Ground all findings
+in the supplied record; do not invent symptoms, medications, or test results. Preserve
+the JSON structure below, update the agents' analyses and consensus to reflect your
+independent clinical review, and return only valid JSON with no markdown.
+Write all human-readable content in ${lang === "en" ? "English" : "Arabic"}, matching the interface language.
+This is a clinical decision-support draft and must not replace physician review.
+
+Required JSON structure:
 ${JSON.stringify(boardPayload)}
 
-Use this medical record context:
+Patient record context:
 ${JSON.stringify({
   diagnosis: record.Diagnosis,
   treatmentPlan: record.TreatmentPlan,
   bloodType: record.BloodType,
   language: lang,
 })}
-
-Keep the JSON structure. This is a clinical decision-support draft and must not replace physician review.
 `;
 
   try {
-    if (geminiKey) {
-      const response = await globalThis.fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json" },
-          }),
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        return parseAIJson(data?.candidates?.[0]?.content?.parts?.[0]?.text);
-      }
+    if (typeof globalThis.fetch !== "function") {
+      throw new Error("fetch is not available in this Node.js runtime");
     }
 
-    if (openAiKey) {
-      const response = await globalThis.fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${openAiKey}`,
-          },
-          body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-            temperature: 0.2,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: "Generate clinical decision-support JSON only." },
-              { role: "user", content: prompt },
-            ],
-          }),
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        return parseAIJson(data?.choices?.[0]?.message?.content);
+    const response = await globalThis.fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
       }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Gemini API returned HTTP ${response.status} ${response.statusText}`.trim());
     }
+
+    const data = await response.json();
+    const aiPayload = parseAIJson(data?.candidates?.[0]?.content?.parts?.[0]?.text);
+    if (
+      !aiPayload ||
+      typeof aiPayload !== "object" ||
+      !aiPayload.deliberation ||
+      !aiPayload.consensusSummary
+    ) {
+      throw new Error("Gemini API response did not contain a valid medical board report");
+    }
+
+    console.log("[AI Board] Source: Gemini API Live");
+    return aiPayload;
   } catch (err) {
-    console.error("Hybrid AI request fallback:", err.message);
+    console.error(`[AI Board] Source: Local Offline Fallback (Reason: ${err.message})`);
+    return null;
   }
-
-  return null;
 };
 
 /**
@@ -444,21 +439,30 @@ const consultBoard = async (req, res, next) => {
     }
 
     // التحقق السريري المحلي إلزامي حتى عند استخدام نتيجة AI.
+    const aiDrugWarnings = [
+      ...(Array.isArray(boardPayload.deliberation.agent2_safetyAuditor?.drugWarnings)
+        ? boardPayload.deliberation.agent2_safetyAuditor.drugWarnings
+        : []),
+      ...(Array.isArray(boardPayload.deliberation.agent2_pharmacologist?.drugWarnings)
+        ? boardPayload.deliberation.agent2_pharmacologist.drugWarnings
+        : []),
+    ].filter((warning) => typeof warning === "string");
+    const verifiedDrugWarnings = [...new Set([...drugWarnings, ...aiDrugWarnings])];
     boardPayload.deliberation = boardPayload.deliberation || {};
     boardPayload.deliberation.agent2_safetyAuditor = {
       ...boardPayload.deliberation.agent2_safetyAuditor,
-      drugWarnings,
+      drugWarnings: verifiedDrugWarnings,
     };
     boardPayload.deliberation.agent2_pharmacologist = {
       ...boardPayload.deliberation.agent2_pharmacologist,
-      drugWarnings,
+      drugWarnings: verifiedDrugWarnings,
     };
     boardPayload.deliberation.agent3_chiefOfBoard = {
       ...boardPayload.deliberation.agent3_chiefOfBoard,
-      agreementScore: drugWarnings.length ? 65 : 95,
+      agreementScore: verifiedDrugWarnings.length ? 65 : 95,
     };
     boardPayload.consensusSummary = boardPayload.consensusSummary || {};
-    if (drugWarnings.length) {
+    if (verifiedDrugWarnings.length) {
       boardPayload.consensusSummary.finalRecommendation = lang === "en"
         ? "A potential drug interaction was detected. Review the treatment plan immediately and adjust the dose or replace the conflicting medication under physician supervision."
         : "تم اكتشاف تداخل دوائي محتمل. يُوصى بمراجعة الخطة العلاجية فوراً وبالتعاون مع الطبيب لتعديل الجرعة أو استبدال الدواء المتعارض.";

@@ -19,10 +19,20 @@ const getAll = async (req, res, next) => {
             FROM MedicalRecords r
             LEFT JOIN Patients p ON p.PatientID = r.PatientID
             LEFT JOIN Users patientUser ON patientUser.UserID = p.UserID
-            LEFT JOIN PersonalInfo patientInfo ON patientInfo.UserID = p.UserID
+            OUTER APPLY (
+                SELECT TOP 1 FullName
+                FROM PersonalInfo
+                WHERE UserID = p.UserID
+                ORDER BY PersonalInfoID DESC
+            ) patientInfo
             LEFT JOIN Doctors d ON d.DoctorID = r.DoctorID
             LEFT JOIN Users doctorUser ON doctorUser.UserID = d.UserID
-            LEFT JOIN PersonalInfo doctorInfo ON doctorInfo.UserID = d.UserID
+            OUTER APPLY (
+                SELECT TOP 1 FullName
+                FROM PersonalInfo
+                WHERE UserID = d.UserID
+                ORDER BY PersonalInfoID DESC
+            ) doctorInfo
             ORDER BY r.RecordID DESC
         `);
         return res.status(200).json(result.recordset);
@@ -149,6 +159,14 @@ const remove = async (req, res, next) => {
         return res.status(200).json({ message: 'Medical record deleted successfully' });
     } catch (err) {
         console.error('Delete Medical Record Error:', err);
+
+        const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+        if (sqlErrorNumber === 547) {
+            return res.status(409).json({
+                message: 'Cannot delete medical record because it is linked to prescriptions, AI reports, or other records.'
+            });
+        }
+
         return next(err);
     }
 };

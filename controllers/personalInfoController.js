@@ -79,25 +79,46 @@ const create = async (req, res, next) => {
     
         
         const result = await sql.query`
-            INSERT INTO PersonalInfo
-            (
-                UserID,
-                FullName,
-                Email,
-                Address,
-                DateOfBirth,
-                Gender
-            )
-            OUTPUT INSERTED.*
-            VALUES
-            (
-                ${UserID},
-                ${FullName},
-                ${Email},
-                ${Address},
-                ${DateOfBirth},
-                ${Gender}
-            )
+            UPDATE PersonalInfo
+            SET
+                FullName = ${FullName},
+                Email = ${Email},
+                Address = ${Address},
+                DateOfBirth = ${DateOfBirth},
+                Gender = ${Gender}
+            WHERE PersonalInfoID = (
+                SELECT TOP 1 PersonalInfoID
+                FROM PersonalInfo
+                WHERE UserID = ${UserID}
+                ORDER BY PersonalInfoID DESC
+            );
+
+            IF @@ROWCOUNT = 0
+            BEGIN
+                INSERT INTO PersonalInfo
+                (
+                    UserID,
+                    FullName,
+                    Email,
+                    Address,
+                    DateOfBirth,
+                    Gender
+                )
+                VALUES
+                (
+                    ${UserID},
+                    ${FullName},
+                    ${Email},
+                    ${Address},
+                    ${DateOfBirth},
+                    ${Gender}
+                );
+            END;
+
+            SELECT TOP 1 *
+            FROM PersonalInfo
+            WHERE UserID = ${UserID}
+            ORDER BY PersonalInfoID DESC;
         `;
 
         return res.status(201).json({

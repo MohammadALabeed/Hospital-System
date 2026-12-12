@@ -20,7 +20,12 @@ const patientDetailsQuery = `
         ) AS PatientName
     FROM Patients p
     LEFT JOIN Users u ON u.UserID = p.UserID
-    LEFT JOIN PersonalInfo pi ON pi.UserID = p.UserID
+    OUTER APPLY (
+        SELECT TOP 1 *
+        FROM PersonalInfo
+        WHERE UserID = p.UserID
+        ORDER BY PersonalInfoID DESC
+    ) pi
 `;
 
 // ==========================
@@ -264,6 +269,14 @@ const remove = async (req, res, next) => {
 
     } catch (err) {
         console.error('Delete Patient Error:', err);
+
+        const sqlErrorNumber = err && (err.number || err.originalError?.info?.number);
+        if (sqlErrorNumber === 547) {
+            return res.status(409).json({
+                message: 'Cannot delete patient because it is linked to appointments, medical records, or other records.'
+            });
+        }
+
         return next(err);
     }
 };

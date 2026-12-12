@@ -19,10 +19,20 @@ const getAll = async (req, res, next) => {
             FROM Appointments a
             LEFT JOIN Patients p ON p.PatientID = a.PatientID
             LEFT JOIN Users patientUser ON patientUser.UserID = p.UserID
-            LEFT JOIN PersonalInfo patientInfo ON patientInfo.UserID = p.UserID
+            OUTER APPLY (
+                SELECT TOP 1 FullName
+                FROM PersonalInfo
+                WHERE UserID = p.UserID
+                ORDER BY PersonalInfoID DESC
+            ) patientInfo
             LEFT JOIN Doctors d ON d.DoctorID = a.DoctorID
             LEFT JOIN Users doctorUser ON doctorUser.UserID = d.UserID
-            LEFT JOIN PersonalInfo doctorInfo ON doctorInfo.UserID = d.UserID
+            OUTER APPLY (
+                SELECT TOP 1 FullName
+                FROM PersonalInfo
+                WHERE UserID = d.UserID
+                ORDER BY PersonalInfoID DESC
+            ) doctorInfo
             ORDER BY a.AppointmentID DESC
         `);
         return res.status(200).json(result.recordset);
